@@ -36,7 +36,6 @@ class App:
     def start_camera(self) -> "HandCamera":
         try:
             from escape8am.hand_tracking import HandCamera
-
             return HandCamera()
         except ImportError as error:
             pg.quit()
@@ -66,7 +65,6 @@ class App:
                 self.game.control(action)
             elif action is Action.PAUSE:
                 self.start_run()
-
         fresh = now - self.controls.last_seen < TRACKING_TIMEOUT
         if self.game.scene is Scene.TITLE:
             self._update_start_hold(now, pointing=fresh and self.controls.steering)
