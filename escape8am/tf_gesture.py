@@ -1,18 +1,4 @@
-"""TensorFlow/Keras dual-branch spatio-temporal hand gesture classifier.
-
-Architecture (Functional API):
-- Spatial branch: Residual MLP (Dense -> BatchNorm -> GELU -> Dropout + skip connection)
-  operating on the newest frame's 21-D hand feature vector (see extract_hand_features).
-- Temporal branch: Conv1D -> Bidirectional GRU -> custom TemporalAttentionPooling layer
-  operating on a sliding window of the last WINDOW_SIZE (4) frames.
-- Fusion head: Concatenated spatio-temporal embedding -> Dense -> Softmax (5 classes).
-
-At runtime the game rebuilds this model and loads the trained weights from
-`models/gesture_net.weights.npz` (written by train_gesture_tf.py). A TFLite model at
-`models/gesture_net.tflite` would be tried first, but the repository does not ship one.
-If TensorFlow is missing or loading fails, `ready` stays False and gestures.py falls
-back to its rule-based classify().
-"""
+"""Classify hand gestures from four frames with a two-branch TensorFlow model."""
 
 from __future__ import annotations
 
@@ -31,16 +17,15 @@ WINDOW_SIZE = 4
 FEATURE_DIM = 21
 CLASS_NAMES = ("NEUTRAL", "STEER", "JUMP", "SLIDE", "PAUSE")
 NUM_CLASSES = len(CLASS_NAMES)
+ACTIONS_BY_LABEL = {
+    "JUMP": Action.JUMP,
+    "SLIDE": Action.SLIDE,
+    "PAUSE": Action.PAUSE,
+}
 
 GESTURE_WEIGHTS_PATH = PROJECT_DIR / "models" / "gesture_net.weights.npz"
-GESTURE_TFLITE_PATH = PROJECT_DIR / "models" / "gesture_net.tflite"
 
-_FINGER_CHAINS = (
-    (5, 6, 7, 8),     # Index
-    (9, 10, 11, 12),  # Middle
-    (13, 14, 15, 16), # Ring
-    (17, 18, 19, 20), # Pinky
-)
+FINGER_JOINTS = ((5, 6, 8), (9, 10, 12), (13, 14, 16), (17, 18, 20))
 _TIPS = (4, 8, 12, 16, 20)
 _SPREAD_PAIRS = ((4, 5), (8, 12), (12, 16), (16, 20))
 
@@ -50,66 +35,62 @@ def _dist(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 
 def extract_hand_features(points: Sequence[tuple[float, float]]) -> np.ndarray:
-    """Convert 21 hand landmarks into a 21-D feature vector.
-
-    Every feature is a distance ratio or a joint-angle cosine, so the values barely
-    change when the hand moves, comes closer to the camera, tilts or is mirrored.
-    Layout: [0:12] three values per finger (index, middle, ring, pinky),
-    [12:17] fingertip-to-wrist reach (thumb..pinky), [17:21] spreads between tips.
-    """
+    """Return 12 finger measurements, 5 fingertip reaches and 4 spreads."""
     wrist = points[0]
     palm_size = max(0.025, _dist(wrist, points[9]))
+    features = []
 
-    # 1. Per-finger extension ratio, outward delta, and PIP joint cosine (4 * 3 = 12 dims).
-    finger_stats = np.empty(12, dtype=np.float32)
-    for i, (mcp, pip, _dip, tip) in enumerate(_FINGER_CHAINS):
-        d_tip_base = _dist(points[tip], points[mcp])
-        d_pip_base = max(1e-4, _dist(points[pip], points[mcp]))
-        finger_stats[3 * i] = d_tip_base / d_pip_base
-        finger_stats[3 * i + 1] = (_dist(points[tip], wrist) - _dist(points[pip], wrist)) / palm_size
+    for base_index, joint_index, tip_index in FINGER_JOINTS:
+        base = points[base_index]
+        joint = points[joint_index]
+        tip = points[tip_index]
+        base_to_joint = max(1e-4, _dist(joint, base))
+        features.append(_dist(tip, base) / base_to_joint)
+        features.append((_dist(tip, wrist) - _dist(joint, wrist)) / palm_size)
 
-        v1x = (points[mcp][0] - points[pip][0]) * (4.0 / 3.0)
-        v1y = points[mcp][1] - points[pip][1]
-        v2x = (points[tip][0] - points[pip][0]) * (4.0 / 3.0)
-        v2y = points[tip][1] - points[pip][1]
+        # Cosine of the angle at the finger joint.
+        v1x = (base[0] - joint[0]) * (4.0 / 3.0)
+        v1y = base[1] - joint[1]
+        v2x = (tip[0] - joint[0]) * (4.0 / 3.0)
+        v2y = tip[1] - joint[1]
         denom = max(1e-5, hypot(v1x, v1y) * hypot(v2x, v2y))
-        finger_stats[3 * i + 2] = (v1x * v2x + v1y * v2y) / denom
+        features.append((v1x * v2x + v1y * v2y) / denom)
 
-    # 2. Fingertip-to-wrist normalized distances (5 dims).
-    tip_reaches = np.array([_dist(points[t], wrist) / palm_size for t in _TIPS], dtype=np.float32)
+    for tip_index in _TIPS:
+        features.append(_dist(points[tip_index], wrist) / palm_size)
+    for first, second in _SPREAD_PAIRS:
+        features.append(_dist(points[first], points[second]) / palm_size)
 
-    # 3. Inter-finger spread ratios (4 dims).
-    spreads = np.array([_dist(points[a], points[b]) / palm_size for a, b in _SPREAD_PAIRS], dtype=np.float32)
-
-    return np.concatenate((finger_stats, tip_reaches, spreads))
+    return np.array(features, dtype=np.float32)
 
 
 def _kinematic_prior(features: np.ndarray) -> np.ndarray:
-    """Rule-based guess from the same features: 0.88 for the class the rules pick, 0.03 for the rest.
+    """Give the pose picked by the same rules as gestures.classify() a higher score."""
+    extended = []
+    for finger in range(4):
+        offset = 3 * finger
+        is_extended = features[offset] > 1.35 and features[offset + 1] > 0.13
+        extended.append(bool(is_extended))
 
-    These are the hand-written rules of gestures.classify(), with slightly looser
-    thresholds. features[13] = index tip reach, [17] = thumb tip to index base,
-    [18] = index tip to middle tip (how wide the V is).
-    """
-    extended = [
-        bool(features[3 * i] > 1.32 and features[3 * i + 1] > 0.11)
-        for i in range(4)
-    ]
+    index_up, middle_up, ring_up, pinky_up = extended
+    outer_fingers_folded = not ring_up and not pinky_up
     index_reach = float(features[13])
     thumb_spread = float(features[17])
     v_spread = float(features[18])
 
-    prior = np.full(NUM_CLASSES, 0.03, dtype=np.float32)
     if all(extended) and thumb_spread > 0.35:
-        prior[4] = 0.88  # PAUSE
-    elif not any(extended) and thumb_spread < 0.72 and index_reach < 1.24:
-        prior[3] = 0.88  # SLIDE (Fist)
-    elif extended[0] and extended[1] and not extended[2] and not extended[3] and v_spread >= 0.22:
-        prior[2] = 0.88  # JUMP (V sign)
-    elif extended[0] and not any(extended[1:]):
-        prior[1] = 0.88  # STEER
+        class_index = 4  # PAUSE
+    elif not any(extended) and thumb_spread < 0.63 and index_reach < 1.17:
+        class_index = 3  # SLIDE
+    elif index_up and middle_up and outer_fingers_folded and v_spread >= 0.26:
+        class_index = 2  # JUMP
+    elif index_up and not middle_up and outer_fingers_folded:
+        class_index = 1  # STEER
     else:
-        prior[0] = 0.88  # NEUTRAL
+        class_index = 0  # NEUTRAL
+
+    prior = np.full(NUM_CLASSES, 0.03, dtype=np.float32)
+    prior[class_index] = 0.88
     return prior
 
 
@@ -186,9 +167,6 @@ def build_gesture_model(
 class TFGestureClassifier:
     """Real-time TensorFlow spatio-temporal gesture classifier."""
 
-    # Snappy thresholds for active gameplay actions; PAUSE relies on the 0.22s
-    # hold timer in GestureInput so a confident TF open-palm is never vetoed
-    # when the geometric prior disagrees (0.65 * 0.90 + 0.35 * 0.03 = 0.5955).
     CLASS_THRESHOLDS = {
         1: 0.52,  # STEER
         2: 0.48,  # JUMP (V sign)
@@ -196,109 +174,67 @@ class TFGestureClassifier:
         4: 0.58,  # PAUSE (Open palm)
     }
 
-    def __init__(
-        self,
-        tflite_path: Path = GESTURE_TFLITE_PATH,
-        weights_path: Path = GESTURE_WEIGHTS_PATH,
-    ):
+    def __init__(self, weights_path: Path = GESTURE_WEIGHTS_PATH):
         self._window: deque[np.ndarray] = deque(maxlen=WINDOW_SIZE)
-        self._interpreter = None
-        self._input_index = 0
-        self._output_index = 0
-        self._keras_model = None
         self._predict_fn = None
-        self.backend = "unavailable"
-        self.last_probs: np.ndarray = np.zeros(NUM_CLASSES, dtype=np.float32)
-        self.last_label: str = "NEUTRAL"
-        self.last_confidence: float = 0.0
-        self._load(tflite_path, weights_path)
+        self._load(weights_path)
 
     @property
     def ready(self) -> bool:
-        return self._interpreter is not None or (
-            self._keras_model is not None and self._predict_fn is not None
-        )
+        return self._predict_fn is not None
 
-    def _load(self, tflite_path: Path, weights_path: Path):
+    def _load(self, weights_path: Path):
         try:
             import tensorflow as tf
         except ImportError:
             return
+        if not weights_path.is_file():
+            return
 
-        if tflite_path.is_file():
-            try:
-                interpreter = tf.lite.Interpreter(model_path=str(tflite_path))
-                interpreter.allocate_tensors()
-                self._interpreter = interpreter
-                self._input_index = interpreter.get_input_details()[0]["index"]
-                self._output_index = interpreter.get_output_details()[0]["index"]
-                self.backend = "tflite"
-                return
-            except Exception as error:
-                print(f"TFLite load warning: {error}", flush=True)
+        try:
+            model = build_gesture_model()
+            weights = []
+            with np.load(weights_path) as data:
+                for index in range(len(model.weights)):
+                    weights.append(data[f"w_{index}"])
+            model.set_weights(weights)
 
-        if weights_path.is_file():
-            try:
-                model = build_gesture_model()
-                with np.load(weights_path) as data:
-                    weights = [data[f"w_{i}"] for i in range(len(model.weights))]
-                model.set_weights(weights)
-                predict_fn = tf.function(
-                    lambda x: model(x, training=False),
-                    input_signature=[tf.TensorSpec(shape=[1, WINDOW_SIZE, FEATURE_DIM], dtype=tf.float32)],
-                )
-                # Warm up the compiled TensorFlow graph BEFORE marking the classifier ready.
-                predict_fn(tf.zeros((1, WINDOW_SIZE, FEATURE_DIM), dtype=tf.float32))
-                self._keras_model = model
-                self._predict_fn = predict_fn
-                self.backend = "tensorflow"
-            except Exception as error:
-                self._keras_model = None
-                self._predict_fn = None
-                self.backend = "unavailable"
-                print(f"Keras model load warning: {error}", flush=True)
+            def predict_batch(batch):
+                return model(batch, training=False)
+
+            batch_spec = tf.TensorSpec((1, WINDOW_SIZE, FEATURE_DIM), tf.float32)
+            predict_fn = tf.function(predict_batch, input_signature=[batch_spec])
+            # Warm up TensorFlow before the first camera frame.
+            predict_fn(tf.zeros((1, WINDOW_SIZE, FEATURE_DIM), dtype=tf.float32))
+            self._predict_fn = predict_fn
+        except Exception as error:
+            print(f"Keras model load warning: {error}", flush=True)
 
     def reset(self):
         self._window.clear()
-        self.last_label = "NEUTRAL"
-        self.last_confidence = 0.0
 
     def predict(self, points: Sequence[tuple[float, float]]) -> tuple[Action | None, bool, float]:
         features = extract_hand_features(points)
-        # On the first frame, fill the window with copies so the model always gets WINDOW_SIZE frames.
+        # Repeat the first frame to fill the window.
         if not self._window:
             for _ in range(WINDOW_SIZE):
                 self._window.append(features)
         else:
             self._window.append(features)
 
-        seq = np.expand_dims(np.stack(self._window, axis=0), axis=0).astype(np.float32)
-        if self._interpreter is not None:
-            self._interpreter.set_tensor(self._input_index, seq)
-            self._interpreter.invoke()
-            tf_probs = self._interpreter.get_tensor(self._output_index)[0]
-        else:
-            tf_probs = self._predict_fn(seq).numpy()[0]
+        frames = np.stack(self._window, axis=0)
+        batch = np.expand_dims(frames, axis=0).astype(np.float32)  # (1, 4, 21)
+        tf_probs = self._predict_fn(batch).numpy()[0]
 
-        # Mix the network's probabilities (65%) with the rule-based prior (35%).
-        # The prior alone adds at most 0.35 * 0.88 = 0.31, below every threshold,
-        # so an action only fires when the network agrees.
         probs = 0.65 * tf_probs + 0.35 * _kinematic_prior(features)
-        self.last_probs = probs
-        class_idx = int(np.argmax(probs))
-        conf = float(probs[class_idx])
-        self.last_label = CLASS_NAMES[class_idx]
-        self.last_confidence = conf
+        class_index = int(np.argmax(probs))
+        label = CLASS_NAMES[class_index]
+        confidence = float(probs[class_index])
 
-        threshold = self.CLASS_THRESHOLDS.get(class_idx, 0.55)
-        if conf < threshold:
-            return None, False, conf
-        if class_idx == 1:
-            return None, True, conf
-        if class_idx == 2:
-            return Action.JUMP, False, conf
-        if class_idx == 3:
-            return Action.SLIDE, False, conf
-        if class_idx == 4:
-            return Action.PAUSE, False, conf
-        return None, False, conf
+        threshold = self.CLASS_THRESHOLDS.get(class_index, 0.55)
+        if confidence < threshold:
+            return None, False, confidence
+
+        action = ACTIONS_BY_LABEL.get(label)
+        steering = label == "STEER"
+        return action, steering, confidence
