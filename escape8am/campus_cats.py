@@ -1,5 +1,3 @@
-"""Campus cats in the same order as their reference photo sets."""
-
 from dataclasses import dataclass
 
 

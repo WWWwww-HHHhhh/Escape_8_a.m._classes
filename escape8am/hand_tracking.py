@@ -17,8 +17,13 @@ import mediapipe as mp
 import numpy as np
 
 
+MAX_TRACKING_FPS = 35
+
+
 @dataclass(frozen=True)
 class Frame:
+    """One camera update. Points are (x, y) fractions of the mirrored image."""
+
     timestamp: float
     preview_rgb: np.ndarray | None = None
     points: list[tuple[float, float]] | None = None
@@ -64,16 +69,16 @@ class HandCamera:
         with self._output_lock:
             return self._latest
 
-    def _publish(self, frame: Frame):
+    def _publish(self, frame: Frame) -> None:
         with self._output_lock:
             self._latest = frame
 
-    def _capture_failed(self, reason: str):
+    def _capture_failed(self, reason: str) -> None:
         with self._input:
             self._capture_error = reason
             self._input.notify()
 
-    def _capture(self):
+    def _capture(self) -> None:
         try:
             if self._permission is not None and not self._wait_for_permission(self._permission):
                 if not self._stop.is_set():
@@ -92,7 +97,7 @@ class HandCamera:
                 continue
         return False
 
-    def _capture_with_fallback(self):
+    def _capture_with_fallback(self) -> None:
         if platform == "darwin":
             backends = (cv2.CAP_AVFOUNDATION,)
         elif platform == "win32":
@@ -130,10 +135,10 @@ class HandCamera:
                 continue
             received = True
             failures = 0
-            timestamp = monotonic()
+            captured_at = monotonic()
             with self._input:
-                # Overwrite, rather than queue, frames that arrive during inference.
-                self._raw_frame = (timestamp, bgr)
+                # The player wants to steer with where their hand is now.
+                self._raw_frame = (captured_at, bgr)
                 self._input.notify()
         return True
 
@@ -148,22 +153,22 @@ class HandCamera:
                 return None
             return self._raw_frame
 
-    def _infer(self):
+    def _infer(self) -> None:
         try:
             if not MODEL_PATH.is_file():
                 installer = "Play.command" if platform == "darwin" else "Install.cmd"
                 self._publish(Frame(monotonic(), status=f"Model missing. Run {installer}."))
                 return
-            detector = mp.tasks.vision
-            options = detector.HandLandmarkerOptions(
+            vision = mp.tasks.vision
+            options = vision.HandLandmarkerOptions(
                 base_options=mp.tasks.BaseOptions(model_asset_buffer=MODEL_PATH.read_bytes()),
-                running_mode=detector.RunningMode.VIDEO,
+                running_mode=vision.RunningMode.VIDEO,
                 num_hands=1,
                 min_hand_detection_confidence=0.50,
                 min_hand_presence_confidence=0.48,
                 min_tracking_confidence=0.50,
             )
-            with detector.HandLandmarker.create_from_options(options) as landmarker:
+            with vision.HandLandmarker.create_from_options(options) as landmarker:
                 self._track_frames(landmarker)
             if self._capture_error:
                 self._publish(Frame(monotonic(), status=self._capture_error))
@@ -173,35 +178,25 @@ class HandCamera:
         finally:
             self._stop.set()
 
-    def _track_frames(self, landmarker):
-        timestamp = 0.0
-        last_ms = -1
-        next_infer = 0.0
-        min_interval = 1.0 / 35.0
-        while True:
-            raw_frame = self._wait_for_frame(timestamp)
+    def _track_frames(self, landmarker) -> None:
+        captured_at = 0.0
+        video_time_ms = -1
+        next_read = 0.0
+        while not self._stop.is_set():
+            # Wait first so we pick up the newest frame when the model is ready.
+            delay = next_read - monotonic()
+            if delay > 0 and self._stop.wait(delay):
+                return
+            raw_frame = self._wait_for_frame(captured_at)
             if raw_frame is None:
                 return
-            timestamp, bgr = raw_frame
-            now = monotonic()
-            if now < next_infer:
-                self._stop.wait(next_infer - now)
-                if self._stop.is_set():
-                    return
-                with self._input:
-                    if self._raw_frame is not None and self._raw_frame[0] > timestamp:
-                        raw_frame = self._raw_frame
-                timestamp, bgr = raw_frame
-            next_infer = monotonic() + min_interval
-            last_ms = max(last_ms + 1, int(timestamp * 1000))
-            prepared = prepare_frame(bgr)
-            result = landmarker.detect_for_video(to_mp_image(prepared), last_ms)
-            preview = cv2.resize(prepared, (224, 168), interpolation=cv2.INTER_LINEAR)
-            landmarks = result.hand_landmarks
-            points = [(point.x, point.y) for point in landmarks[0]] if landmarks else []
-            self._publish(Frame(timestamp, preview, points, "Tracking hand" if points else "Show one hand to the camera"))
+            captured_at, bgr = raw_frame
+            next_read = monotonic() + 1 / MAX_TRACKING_FPS
+            # VIDEO mode needs a later millisecond for every image it sees.
+            video_time_ms = max(video_time_ms + 1, int(captured_at * 1000))
+            self._publish(track_one_frame(landmarker, bgr, captured_at, video_time_ms))
 
-    def close(self):
+    def close(self) -> None:
         self._stop.set()
         with self._input:
             self._input.notify_all()
@@ -210,9 +205,24 @@ class HandCamera:
 
 
 def prepare_frame(bgr: np.ndarray) -> np.ndarray:
-    bgr = cv2.resize(bgr, (320, 240), interpolation=cv2.INTER_LINEAR)
-    return cv2.cvtColor(cv2.flip(bgr, 1), cv2.COLOR_BGR2RGB)
+    small = cv2.resize(bgr, (320, 240), interpolation=cv2.INTER_LINEAR)
+    mirrored = cv2.flip(small, 1)
+    return cv2.cvtColor(mirrored, cv2.COLOR_BGR2RGB)
 
 
 def to_mp_image(rgb: np.ndarray) -> mp.Image:
     return mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+
+
+def track_one_frame(landmarker, bgr: np.ndarray, captured_at: float, video_time_ms: int) -> Frame:
+    """Run the hand model and build the matching preview for the game."""
+    rgb = prepare_frame(bgr)
+    result = landmarker.detect_for_video(to_mp_image(rgb), video_time_ms)
+    preview = cv2.resize(rgb, (224, 168), interpolation=cv2.INTER_LINEAR)
+
+    if not result.hand_landmarks:
+        return Frame(captured_at, preview, [], "Show one hand to the camera")
+
+    hand = result.hand_landmarks[0]
+    points = [(point.x, point.y) for point in hand]
+    return Frame(captured_at, preview, points, "Tracking hand")

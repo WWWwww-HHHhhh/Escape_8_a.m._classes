@@ -26,15 +26,15 @@ Instead of relying solely on hand-coded rules, live gesture classification is po
   - **Spatial Branch**: `Dense(128) → BatchNorm → GELU → Dropout` + **Residual Skip Block** on the newest frame.
   - **Temporal Branch**: `Conv1D(64) → BatchNorm → GELU → Bidirectional(GRU(48))` + custom **`TemporalAttentionPooling`** layer.
   - **Fusion Head**: Concatenates spatial & temporal embeddings → `Dense(96) → Softmax(5)` (`NEUTRAL`, `STEER`, `JUMP`, `SLIDE`, `PAUSE`).
-- **Training Pipeline**: `tf.data.Dataset` with online Gaussian augmentation, 1-frame live switch sequences, `AdamW` + `CosineDecay`, `CategoricalCrossentropy(label_smoothing=0.05)`, and `EarlyStopping`.
-- **Real-Time Neuro-Symbolic Inference & Measured Overhead**:
+- **Training Pipeline**: HaGRID photos are split by person into training, validation, and test sets. MediaPipe extracts hand landmarks, training adds jittered four-frame sequences, and Keras uses AdamW, cosine decay, and early stopping.
+- **Real-Time Gesture Inference**:
   - Compiled `@tf.function` graph fused with a domain-invariant kinematic prior (`0.65 * TF + 0.35 * Prior`, with automatic rule fallback if TensorFlow or warmup fails).
-  - **Measured on macOS 15.7.3 (Apple Silicon arm64, Python 3.11.15, TF 2.16.2, post-warmup)**:
+  - **Previous version measured on macOS 15.7.3 (Apple Silicon arm64, Python 3.11.15, TF 2.16.2, post-warmup)**:
     - Model forward pass (500 calls): **mean `0.23 ms/frame`** (`p95 = 0.38 ms`).
     - Headless render + gesture loop (300 frames, `1120×720` bridge scene): **`0.75 ms/frame`** with TensorFlow vs **`0.47 ms/frame`** with rule fallback (`+0.28 ms/frame`, well under the `16.67 ms` 60 FPS frame budget).
   - **End-to-end player response**: Actual hand-to-screen latency additionally includes webcam capture, MediaPipe Hand Landmarker tracking (capped at `35 Hz`), and the `60 FPS` display loop. `JUMP` and `SLIDE` trigger on the first confident classified frame (`HOLD_SECONDS = 0.0`), while `PAUSE` intentionally requires `0.22 s` continuous open-palm hold to prevent accidental pauses.
 
-### Model Evaluation
+### Evaluation of the Bundled Weights
 
 | Training & Validation Curves | Held-Out Test Confusion Matrix |
 | :---: | :---: |
@@ -73,7 +73,9 @@ On the first run, the launcher sets up `.venv-macos`, installs `requirements.txt
 4. **Camera access**: Allow webcam access if Windows prompts you. If the camera does not open, enable desktop app camera access under **Settings → Privacy & security → Camera**, then relaunch `Play.cmd`.
 
 ### Retraining the TensorFlow Model
-The script trains on synthetic hand landmark sequences and saves `models/gesture_net.weights.npz` and the evaluation plots under `reports/`.
+The game starts with the bundled weights. The evaluation plots above describe those weights, which were trained on synthetic landmarks.
+
+To retrain on real hand photos, download the [HaGRID Sample 30K ZIP](https://huggingface.co/datasets/cj-mills/hagrid-sample-30k-384p/blob/main/hagrid-sample-30k-384p.zip) and save it as `.cache/hagrid-sample-30k-384p.zip` in the project folder. Create `.cache` if required and keep the archive zipped. The first run extracts and caches landmarks. After training, the script replaces `models/gesture_net.weights.npz` and writes the new evaluation plots under `reports/`.
 
 - **macOS**:
   ```bash

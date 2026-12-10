@@ -121,7 +121,4 @@ class App:
 def main():
     app = App()
     app.run()
-
-
-
 main()

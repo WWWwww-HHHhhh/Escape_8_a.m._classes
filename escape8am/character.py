@@ -1,4 +1,4 @@
-"""Render the student's four-view artwork as a 2D turning sprite."""
+"""Build and draw the runner's poses from the four-view character artwork."""
 
 from dataclasses import dataclass
 from math import cos, hypot, pi, sin, tau
@@ -425,36 +425,34 @@ class RunnerArt:
         """8-frame back-view run cycle: visible alternating arm swing, leg push-off,
         gentle body sway, and half-beat delayed backpack bounce."""
         frames = []
-        for idx in range(8):
-            p = idx / 8.0
-            s = sin(p * tau)            # +1: left arm swings far out/back, right foot planted
-            bounce = abs(cos(p * tau))  # peak on mid-stride
-            bag_lag = abs(cos((p - 0.16) * tau))  # backpack bounces half a beat behind
+        frame_count = 8
+        for frame_index in range(frame_count):
+            progress = frame_index / frame_count
+            cycle_angle = progress * tau
+            swing = sin(cycle_angle)
+            body_bounce = abs(cos(cycle_angle))
+            backpack_bounce = abs(cos((progress - 0.16) * tau))
 
-            # Left arm swings clearly outside body when s > 0; right arm when s < 0.
-            l_arm_ang = -16.0 - 44.0 * max(0.0, s) + 18.0 * max(0.0, -s)
-            r_arm_ang = 16.0 + 44.0 * max(0.0, -s) - 18.0 * max(0.0, s)
-            l_arm_scale = 1.0 + 0.12 * max(0.0, s)
-            r_arm_scale = 1.0 + 0.12 * max(0.0, -s)
-
-            # Alternating leg push-off & back-kick lift.
-            l_lift = max(0.0, -s)
-            r_lift = max(0.0, s)
+            # Each arm swings out as the opposite leg lifts.
+            left_arm_swing = max(0.0, swing)
+            right_arm_swing = max(0.0, -swing)
+            left_leg_lift = right_arm_swing
+            right_leg_lift = left_arm_swing
             frames.append(
                 rig.compose(
-                    l_arm_ang=l_arm_ang,
-                    r_arm_ang=r_arm_ang,
-                    l_arm_scale=l_arm_scale,
-                    r_arm_scale=r_arm_scale,
-                    l_leg_ang=-14.0 * l_lift,
-                    r_leg_ang=14.0 * r_lift,
-                    l_leg_sy=1.03 - 0.34 * l_lift,
-                    r_leg_sy=1.03 - 0.34 * r_lift,
-                    l_leg_dy=-22.0 * l_lift,
-                    r_leg_dy=-22.0 * r_lift,
-                    torso_tilt=-4.2 * s,
-                    body_dy=-18.0 * bounce,
-                    bag_dy=-20.0 * bag_lag + 8.0,
+                    l_arm_ang=-16.0 - 44.0 * left_arm_swing + 18.0 * right_arm_swing,
+                    r_arm_ang=16.0 + 44.0 * right_arm_swing - 18.0 * left_arm_swing,
+                    l_arm_scale=1.0 + 0.12 * left_arm_swing,
+                    r_arm_scale=1.0 + 0.12 * right_arm_swing,
+                    l_leg_ang=-14.0 * left_leg_lift,
+                    r_leg_ang=14.0 * right_leg_lift,
+                    l_leg_sy=1.03 - 0.34 * left_leg_lift,
+                    r_leg_sy=1.03 - 0.34 * right_leg_lift,
+                    l_leg_dy=-22.0 * left_leg_lift,
+                    r_leg_dy=-22.0 * right_leg_lift,
+                    torso_tilt=-4.2 * swing,
+                    body_dy=-18.0 * body_bounce,
+                    bag_dy=-20.0 * backpack_bounce + 8.0,
                     target_height=92,
                 )
             )
@@ -462,53 +460,50 @@ class RunnerArt:
 
     @staticmethod
     def _build_jump_frames(rig: BackRig) -> tuple[pg.Surface, ...]:
-        """12-frame jump: crouch launch -> airborne wide-open arms & tucked feet -> landing squash."""
+        """Build the takeoff, airborne, and landing poses for a 12-frame jump."""
         frames = []
-        for idx in range(12):
-            p = idx / 11.0
-            if p < 0.18:
-                # Phase 1: Crouch launch (屈腿起跳)
-                t = p / 0.18
-                frames.append(
-                    rig.compose(
-                        l_arm_ang=-26.0 * t, r_arm_ang=26.0 * t,
-                        l_leg_ang=-10.0 * t, r_leg_ang=10.0 * t,
-                        l_leg_sy=1.0 - 0.18 * t, r_leg_sy=1.0 - 0.18 * t,
-                        torso_sx=1.0 + 0.08 * t, torso_sy=1.0 - 0.12 * t,
-                        body_dy=16.0 * t, bag_dy=14.0 * t,
-                        target_height=92,
-                    )
+        frame_count = 12
+        for frame_index in range(frame_count):
+            progress = frame_index / (frame_count - 1)
+            if progress < 0.18:
+                # Crouch to launch (屈腿起跳)
+                launch_progress = progress / 0.18
+                frame = rig.compose(
+                    l_arm_ang=-26.0 * launch_progress, r_arm_ang=26.0 * launch_progress,
+                    l_leg_ang=-10.0 * launch_progress, r_leg_ang=10.0 * launch_progress,
+                    l_leg_sy=1.0 - 0.18 * launch_progress, r_leg_sy=1.0 - 0.18 * launch_progress,
+                    torso_sx=1.0 + 0.08 * launch_progress, torso_sy=1.0 - 0.12 * launch_progress,
+                    body_dy=16.0 * launch_progress, bag_dy=14.0 * launch_progress,
+                    target_height=92,
                 )
-            elif p < 0.84:
-                # Phase 2: Airborne (腾空：身体微前倾，双手向两侧打开，双腿向后收起)
-                mid = sin(((p - 0.18) / 0.66) * pi)
-                arm_open = 52.0 + 22.0 * mid
-                frames.append(
-                    rig.compose(
-                        l_arm_ang=-arm_open, r_arm_ang=arm_open,
-                        l_arm_scale=1.08, r_arm_scale=1.08,
-                        l_leg_ang=-26.0, r_leg_ang=26.0,
-                        l_leg_sy=0.62, r_leg_sy=0.62,
-                        l_leg_dy=-30.0, r_leg_dy=-30.0,
-                        torso_sx=1.03, torso_sy=0.93,
-                        body_dy=-10.0 * mid, bag_dy=-14.0 * mid,
-                        legs_on_top=True,
-                        target_height=92,
-                    )
+            elif progress < 0.84:
+                # Open the arms and tuck the feet in midair (腾空展臂、收腿)
+                airborne_lift = sin(((progress - 0.18) / 0.66) * pi)
+                arm_open = 52.0 + 22.0 * airborne_lift
+                frame = rig.compose(
+                    l_arm_ang=-arm_open, r_arm_ang=arm_open,
+                    l_arm_scale=1.08, r_arm_scale=1.08,
+                    l_leg_ang=-26.0, r_leg_ang=26.0,
+                    l_leg_sy=0.62, r_leg_sy=0.62,
+                    l_leg_dy=-30.0, r_leg_dy=-30.0,
+                    torso_sx=1.03, torso_sy=0.93,
+                    body_dy=-10.0 * airborne_lift, bag_dy=-14.0 * airborne_lift,
+                    legs_on_top=True,
+                    target_height=92,
                 )
             else:
-                # Phase 3: Landing rebound (落地回弹)
-                t = (p - 0.84) / 0.16
-                squash = sin(t * pi)
-                frames.append(
-                    rig.compose(
-                        l_arm_ang=-20.0 * (1.0 - t), r_arm_ang=20.0 * (1.0 - t),
-                        l_leg_sy=1.0 - 0.14 * squash, r_leg_sy=1.0 - 0.14 * squash,
-                        torso_sx=1.0 + 0.09 * squash, torso_sy=1.0 - 0.14 * squash,
-                        body_dy=18.0 * squash, bag_dy=22.0 * squash,
-                        target_height=92,
-                    )
+                # Compress and rebound on landing (落地回弹)
+                landing_progress = (progress - 0.84) / 0.16
+                squash = sin(landing_progress * pi)
+                frame = rig.compose(
+                    l_arm_ang=-20.0 * (1.0 - landing_progress),
+                    r_arm_ang=20.0 * (1.0 - landing_progress),
+                    l_leg_sy=1.0 - 0.14 * squash, r_leg_sy=1.0 - 0.14 * squash,
+                    torso_sx=1.0 + 0.09 * squash, torso_sy=1.0 - 0.14 * squash,
+                    body_dy=18.0 * squash, bag_dy=22.0 * squash,
+                    target_height=92,
                 )
+            frames.append(frame)
         return tuple(frames)
 
     def _render_turn_frame(self, progress: float) -> pg.Surface:
@@ -526,15 +521,21 @@ class RunnerArt:
     def jump_frame(self, progress: float) -> pg.Surface:
         if progress <= 0 or progress >= 1:
             return self.run_frames[0]
-        index = min(len(self.jump_frames) - 1, int(progress * len(self.jump_frames)))
-        return self.jump_frames[index]
+        frame_count = len(self.jump_frames)
+        frame_index = min(frame_count - 1, int(progress * frame_count))
+        return self.jump_frames[frame_index]
 
     def run_frame(self, distance: float) -> pg.Surface:
-        return self.run_frames[int(distance / 36.0) % len(self.run_frames)]
+        frame_index = int(distance / 36.0) % len(self.run_frames)
+        return self.run_frames[frame_index]
+
+    @staticmethod
+    def _draw_shadow(surface: pg.Surface, x: int, y: int, width: int, height: int) -> None:
+        pg.draw.ellipse(surface, (24, 38, 54), (x - width // 2, y - 3, width, height))
 
     def draw_pose(self, surface: pg.Surface, x: int, y: int, progress: float = 0.0, height: float = 0.0):
         shadow_width = round(49 - height * 0.24)
-        pg.draw.ellipse(surface, (24, 38, 54), (x - shadow_width // 2, y - 3, shadow_width, 13))
+        self._draw_shadow(surface, x, y, width=shadow_width, height=13)
         sprite = self.turn_frame(progress)
         surface.blit(sprite, sprite.get_rect(midbottom=(x, y - round(height))))
 
@@ -543,14 +544,17 @@ class RunnerArt:
         height = game.height
         if progress is not None:
             shadow_width = round(49 - height * 0.24)
-            pg.draw.ellipse(surface, (24, 38, 54), (x - shadow_width // 2, y - 3, shadow_width, 13))
+            self._draw_shadow(surface, x, y, width=shadow_width, height=13)
             sprite = self.jump_frame(progress)
-            surface.blit(sprite, sprite.get_rect(midbottom=(x, y + 6 - round(height))))
+            sprite_bottom = y + 6 - round(height)
         elif game.action is Action.SLIDE:
-            pg.draw.ellipse(surface, (24, 38, 54), (x - 24, y - 3, 49, 13))
-            surface.blit(self.slide, self.slide.get_rect(midbottom=(x, y)))
+            self._draw_shadow(surface, x, y, width=49, height=13)
+            sprite = self.slide
+            sprite_bottom = y
         else:
             sprite = self.run_frame(game.distance)
             shadow_width = round(46 - 6 * abs(sin(game.distance / 144.0 * pi)))
-            pg.draw.ellipse(surface, (24, 38, 54), (x - shadow_width // 2, y - 3, shadow_width, 12))
-            surface.blit(sprite, sprite.get_rect(midbottom=(x, y + 6)))
+            self._draw_shadow(surface, x, y, width=shadow_width, height=12)
+            sprite_bottom = y + 6
+
+        surface.blit(sprite, sprite.get_rect(midbottom=(x, sprite_bottom)))
