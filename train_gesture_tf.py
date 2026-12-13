@@ -1,19 +1,18 @@
-"""Train GestureNet with MediaPipe landmarks from HaGRID still images."""
-
+# ZhuJunyu DSC2509069
 import json
 import math
 from pathlib import PurePosixPath
 from zipfile import ZipFile
-
+# ZhuJunyu DSC2509069
 import cv2
 import matplotlib
 import mediapipe as mp
 import numpy as np
 import tensorflow as tf
-
+# ZhuJunyu DSC2509069
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
+# ZhuJunyu DSC2509069
 from escape8am.paths import MODEL_PATH, PROJECT_DIR
 from escape8am.tf_gesture import (
     CLASS_NAMES,
@@ -23,17 +22,18 @@ from escape8am.tf_gesture import (
     build_gesture_model,
     extract_hand_features,
 )
-
-
+# ZhuJunyu DSC2509069
 CACHE_DIR = PROJECT_DIR / ".cache"
 DATASET_PATH = CACHE_DIR / "hagrid-sample-30k-384p.zip"
 LANDMARK_CACHE = CACHE_DIR / "hagrid_30k_landmarks_v1.npz"
+# ZhuJunyu DSC2509069
 REPORTS_DIR = PROJECT_DIR / "reports"
 LABELS = {"no_gesture": "NEUTRAL", "one": "STEER", "peace": "JUMP", "fist": "SLIDE", "palm": "PAUSE"}
 SPLIT_NAMES = ("train", "validation", "test")
 SEED = 42
 
 
+# ZhuJunyu DSC2509069
 def read_samples(archive):
     images_by_folder = {}
     for name in sorted(archive.namelist()):
@@ -41,6 +41,7 @@ def read_samples(archive):
             path = PurePosixPath(name)
             images_by_folder.setdefault(path.parent, []).append(path)
 
+    # AI help
     samples = []
     for folder, images in images_by_folder.items():
         category = folder.name.removeprefix("train_val_")
@@ -57,6 +58,7 @@ def read_samples(archive):
     return samples
 
 
+# AI help
 def split_by_person(samples):
     people = sorted({person for _, person, _ in samples})
     np.random.default_rng(SEED).shuffle(people)
@@ -69,6 +71,7 @@ def split_by_person(samples):
     return split_by_id
 
 
+# AI help
 def detect_hand(detector, image, box):
     height, width = image.shape[:2]
     x, y, box_width, box_height = box
@@ -80,12 +83,14 @@ def detect_hand(detector, image, box):
     if crop.size == 0:
         return None
 
+    # ZhuJunyu DSC2509069
     rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
     hands = detector.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)).hand_landmarks
     if not hands or len(hands[0]) != 21:
         return None
 
     # Check that the detected hand is the one inside the annotated box.
+    # AI help
     hand = hands[0]
     center_x = (left + hand[9].x * crop.shape[1]) / width
     center_y = (top + hand[9].y * crop.shape[0]) / height
@@ -93,6 +98,7 @@ def detect_hand(detector, image, box):
         return None
 
     # Match the 4:3 coordinate scale expected by extract_hand_features.
+    # ZhuJunyu DSC2509069
     points = []
     for landmark in hand:
         px = left + landmark.x * crop.shape[1]
@@ -101,6 +107,7 @@ def detect_hand(detector, image, box):
     return points
 
 
+# ZhuJunyu DSC2509069
 def load_landmarks(dataset_path):
     if LANDMARK_CACHE.is_file():
         print(f"Loading landmark cache: {LANDMARK_CACHE}", flush=True)
@@ -109,6 +116,7 @@ def load_landmarks(dataset_path):
     if not dataset_path.is_file():
         raise FileNotFoundError(f"Download the HaGRID ZIP from the README and put it here: {dataset_path}")
 
+    # AI help
     vision = mp.tasks.vision
     options = vision.HandLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_buffer=MODEL_PATH.read_bytes()),
@@ -138,6 +146,7 @@ def load_landmarks(dataset_path):
             if index % 1000 == 0 or index == len(samples):
                 print(f"  Photos: {index}/{len(samples)} | Detected hands: {len(points)}", flush=True)
 
+    # ZhuJunyu DSC2509069
     data = {
         "points": np.array(points, dtype=np.float32), "labels": np.array(labels),
         "splits": np.array(splits), "images": np.array(image_ids), "people": np.array(person_ids),
@@ -150,8 +159,10 @@ def load_landmarks(dataset_path):
     return data
 
 
+# ZhuJunyu DSC2509069
 def make_sequences(landmarks, augment=False):
     """Build four-frame sequences from still photos."""
+    # AI help
     rng = np.random.default_rng(SEED)
     sequences = []
     for points in landmarks:
@@ -169,6 +180,7 @@ def make_sequences(landmarks, augment=False):
     return np.array(sequences, dtype=np.float32)
 
 
+# AI help
 def save_plots(history, cm):
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     epochs = range(1, len(history["loss"]) + 1)
@@ -184,6 +196,7 @@ def save_plots(history, cm):
     fig.savefig(REPORTS_DIR / "training_curves.png")
     plt.close(fig)
 
+    # AI help
     fig, ax = plt.subplots(figsize=(6.2, 5.4), dpi=140)
     heatmap = ax.imshow(cm, cmap="YlGnBu")
     ax.set_xticks(range(NUM_CLASSES), CLASS_NAMES, rotation=25)
@@ -200,6 +213,7 @@ def save_plots(history, cm):
     plt.close(fig)
 
 
+# AI help
 def train_model(data, epochs):
     tf.keras.utils.set_random_seed(SEED)
     datasets = []
@@ -215,6 +229,7 @@ def train_model(data, epochs):
         print(f"  Detected per class: {counts.tolist()} of {data['candidates'][split].tolist()}", flush=True)
         datasets.append((make_sequences(points), tf.keras.utils.to_categorical(labels, NUM_CLASSES)))
 
+    # ZhuJunyu DSC2509069
     X_train, y_train = datasets[0]
     X_val, y_val = datasets[1]
     X_test, y_test = datasets[2]
@@ -223,6 +238,7 @@ def train_model(data, epochs):
     y_fit = np.concatenate((y_train, y_train))
     print(f"Fit uses {len(X_fit)} sequences, including {len(augmented)} jittered copies.", flush=True)
 
+    # AI help
     model = build_gesture_model()
     batch_size = 64
     lr = tf.keras.optimizers.schedules.CosineDecay(
@@ -243,6 +259,7 @@ def train_model(data, epochs):
         epochs=epochs, class_weight=class_weights, callbacks=[stop], verbose=2,
     )
 
+    # ZhuJunyu DSC2509069
     for name, (X, y) in zip(SPLIT_NAMES, datasets):
         loss, accuracy = model.evaluate(X, y, batch_size=batch_size, verbose=0)
         print(f"{name}: loss={loss:.4f}, accuracy={accuracy:.4%} on {len(X)} unaugmented sequences", flush=True)
@@ -250,6 +267,7 @@ def train_model(data, epochs):
     cm = tf.math.confusion_matrix(y_test.argmax(axis=1), predicted, num_classes=NUM_CLASSES).numpy()
     print(f"Test matrix in {CLASS_NAMES} order:\n{cm}", flush=True)
 
+    # ZhuJunyu DSC2509069
     weights = {}
     for index, value in enumerate(model.get_weights()):
         weights[f"w_{index}"] = value
@@ -259,9 +277,11 @@ def train_model(data, epochs):
     pending.replace(GESTURE_WEIGHTS_PATH)
 
 
+# ZhuJunyu DSC2509069
 def main():
     train_model(load_landmarks(DATASET_PATH), epochs=26)
 
 
+# ZhuJunyu DSC2509069
 if __name__ == "__main__":
     main()

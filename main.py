@@ -1,4 +1,4 @@
-"""Entry point for Escape the 8 AM Class."""
+# WuYuhao DSC2509044
 import sys
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -8,14 +8,18 @@ from escape8am.gestures import START_HOLD_SECONDS, GestureInput
 from escape8am.presentation import GESTURE_NAMES, Screen
 from escape8am.sound import Sounds
 
+# WuYuhao DSC2509044
 if TYPE_CHECKING:
     from escape8am.hand_tracking import Frame, HandCamera
 
 
+# WuYuhao DSC2509044
 TRACKING_TIMEOUT = 0.55
 
 
+# WuYuhao DSC2509044
 class App:
+    # AI help
     def __init__(self):
         pg.mixer.pre_init(22050, -16, 1, 512)
         pg.init()
@@ -33,6 +37,7 @@ class App:
         self.running = True
         self.camera = self.start_camera()
 
+    # WuYuhao DSC2509044
     def start_camera(self) -> "HandCamera":
         try:
             from escape8am.hand_tracking import HandCamera
@@ -42,12 +47,14 @@ class App:
             installer = "bash Play.command" if sys.platform == "darwin" else "Install.cmd"
             raise SystemExit(f"Camera dependencies unavailable. Run {installer}. {error}") from error
 
+    # WuYuhao DSC2509044
     def start_run(self):
         self.start_hold_since = None
         self.start_progress = 0.0
         self.controls.target = None
         self.game.start()
 
+    # WuYuhao DSC2509044
     def viewport(self) -> pg.Rect:
         width, height = self.window.get_size()
         scale = min(width / WIDTH, height / HEIGHT)
@@ -55,6 +62,7 @@ class App:
         result.center = (width // 2, height // 2)
         return result
 
+    # AI help
     def read_camera(self, now: float) -> tuple[float | None, str]:
         self.frame = self.camera.latest()
         if self.frame and self.frame.timestamp != self.frame_stamp:
@@ -82,6 +90,7 @@ class App:
             label = ""
         return self.controls.target, label
 
+    # AI help
     def _update_start_hold(self, now: float, pointing: bool):
         if not pointing:
             self.start_hold_since = None
@@ -94,6 +103,7 @@ class App:
         if self.start_progress >= 1.0:
             self.start_run()
 
+    # AI help
     def run(self):
         try:
             while self.running:
@@ -118,7 +128,9 @@ class App:
             pg.quit()
 
 
+# WuYuhao DSC2509044
 def main():
     app = App()
     app.run()
+# WuYuhao DSC2509044
 main()

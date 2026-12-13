@@ -1,4 +1,4 @@
-"""Attendance card artwork, animation, and display-size scaling."""
+# YinBoquan DSC2509054
 from functools import lru_cache
 import pygame as pg
 from .game import ATTENDANCE_FADE_DURATION, ATTENDANCE_RISE_DURATION, HEIGHT, Game, Scene
@@ -6,13 +6,16 @@ from .paths import ASSETS_DIR
 ATTENDANCE_TOP = 8
 ATTENDANCE_HEIGHT = 608
 
+# YinBoquan DSC2509054
 class AttendanceArt:
 
+    # YinBoquan DSC2509054
     def __init__(self):
         self.signed_in_card = self._load_card('signed-in')
         self.absent_card = self._load_card('absent')
 
     # This helper does not use object data.
+    # YinBoquan DSC2509054
     @staticmethod
     def _load_card(status):
         image = pg.image.load(ASSETS_DIR / f'attendance-{status}.png').convert()
@@ -20,6 +23,7 @@ class AttendanceArt:
         return image.subsurface((0, 0, image.get_width(), visible_height))
 
     # Reuse recent images instead of drawing them every frame.
+    # YinBoquan DSC2509054
     @lru_cache(maxsize=4)
     def _scaled_cards(self, height):
         width = max(1, round(height * self.signed_in_card.get_width() / self.signed_in_card.get_height()))
@@ -28,6 +32,7 @@ class AttendanceArt:
         absent = pg.transform.smoothscale(self.absent_card, size)
         return (signed_in, absent)
 
+    # AI help
     def draw(self, output, game, center_x=None):
         scale = output.get_height() / HEIGHT
         signed_in, absent = self._scaled_cards(max(1, round(ATTENDANCE_HEIGHT * scale)))

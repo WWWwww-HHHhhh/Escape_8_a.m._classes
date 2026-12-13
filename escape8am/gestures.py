@@ -1,22 +1,25 @@
-"""Translate hand landmarks into continuous steering and one-shot actions."""
-
+# ZhuJunyu DSC2509069
 from math import exp, hypot
 
+# ZhuJunyu DSC2509069
 from .game import Action, PLAYER_LEFT, PLAYER_RIGHT
 from .tf_gesture import FINGER_JOINTS, TFGestureClassifier
 
 
+# ZhuJunyu DSC2509069
 START_HOLD_SECONDS = 0.9
 HOLD_SECONDS = {Action.JUMP: 0.0, Action.SLIDE: 0.0, Action.PAUSE: 0.22}
 NEUTRAL_RELEASE = 0.065
 MAX_FRAME_GAP = 0.18
 
 
+# ZhuJunyu DSC2509069
 def distance(a, b):
     # The tracker supplies coordinates normalized by image width and height.
     return hypot((a[0] - b[0]) * (4 / 3), a[1] - b[1])
 
 
+# AI help
 def classify(points):
     wrist = points[0]
     palm_size = max(0.025, distance(wrist, points[9]))
@@ -26,6 +29,7 @@ def classify(points):
         outward = distance(points[tip], wrist) > distance(points[joint], wrist) + 0.13 * palm_size
         extended.append(straight and outward)
 
+    # AI help
     index_up, middle_up, ring_up, pinky_up = extended
     outer_fingers_folded = not ring_up and not pinky_up
     index_reach = distance(points[8], wrist) / palm_size
@@ -42,7 +46,9 @@ def classify(points):
     return None, steering
 
 
+# ZhuJunyu DSC2509069
 class GestureInput:
+    # ZhuJunyu DSC2509069
     def __init__(self, left=0.31, right=0.69):
         self.left = left
         self.right = right
@@ -56,6 +62,7 @@ class GestureInput:
         self.confidence = 0.0
         self.classifier = TFGestureClassifier()
 
+    # ZhuJunyu DSC2509069
     def feed(self, points, now):
         self.steering = False
         if len(points) != 21:
@@ -66,6 +73,7 @@ class GestureInput:
                 self.classifier.reset()
             return None
 
+        # AI help
         gap = now - self.last_seen
         if gap > MAX_FRAME_GAP:
             self.candidate = None
@@ -80,9 +88,11 @@ class GestureInput:
             if action is not None or self.steering:
                 self.confidence = 1.0
 
+        # ZhuJunyu DSC2509069
         if self.steering:
             self._update_target(points[8][0], gap)
 
+        # ZhuJunyu DSC2509069
         if action is None:
             self.candidate = None
             if self.neutral_since is None:
@@ -92,6 +102,7 @@ class GestureInput:
                 self.latched = None
             return None
 
+        # ZhuJunyu DSC2509069
         self.neutral_since = None
         if action != self.candidate:
             self.candidate = action
@@ -102,6 +113,7 @@ class GestureInput:
             return action
         return None
 
+    # AI help
     def _update_target(self, finger_x, gap):
         fraction = (finger_x - self.left) / (self.right - self.left)
         fraction = max(0.0, min(1.0, fraction))
@@ -110,6 +122,7 @@ class GestureInput:
             self.target = position
             return
 
+        # AI help
         delta = position - self.target
         if abs(delta) > 1.5:
             # Ignore small changes from tracking jitter.

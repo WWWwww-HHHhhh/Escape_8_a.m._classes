@@ -1,16 +1,18 @@
-"""Build and draw the runner's poses from the four-view character artwork."""
-
+# XuGuangyuan DSC2509049
 from dataclasses import dataclass
 from math import cos, hypot, pi, sin, tau
 
+# XuGuangyuan DSC2509049
 import cv2
 import numpy as np
 import pygame as pg
 
+# XuGuangyuan DSC2509049
 from .game import Action, Game
 from .paths import ASSETS_DIR
 
 
+# XuGuangyuan DSC2509049
 SOURCE = ASSETS_DIR / "nawa-views.jpg"
 # In spin order: third (back), fourth (right), first (front), second (left).
 VIEW_CROPS = (
@@ -22,6 +24,7 @@ VIEW_CROPS = (
 SPRITE_HEIGHT = 78
 
 
+# XuGuangyuan DSC2509049
 def rgba_surface(rgb: np.ndarray, alpha: np.ndarray) -> pg.Surface:
     surface = pg.Surface(rgb.shape[:2], pg.SRCALPHA)
     pg.surfarray.blit_array(surface, rgb)
@@ -31,6 +34,7 @@ def rgba_surface(rgb: np.ndarray, alpha: np.ndarray) -> pg.Surface:
     return surface
 
 
+# XuGuangyuan DSC2509049
 def extract_view(sheet: pg.Surface, crop: tuple[int, int, int, int]) -> pg.Surface:
     rgb = pg.surfarray.array3d(sheet.subsurface(crop))
     values = rgb.astype(np.float32)
@@ -38,6 +42,7 @@ def extract_view(sheet: pg.Surface, crop: tuple[int, int, int, int]) -> pg.Surfa
     chroma = brightest - values.min(axis=2)
 
     # Keep yellow and dark details while making the pale backdrop transparent.
+    # AI help
     alpha = np.maximum((chroma - 13) / 24, (185 - brightest) / 42)
     alpha = np.rint(255 * np.clip(alpha, 0, 1)).astype(np.uint8)
     sprite = rgba_surface(rgb, alpha)
@@ -46,8 +51,10 @@ def extract_view(sheet: pg.Surface, crop: tuple[int, int, int, int]) -> pg.Surfa
     return pg.transform.smoothscale(sprite, (width, SPRITE_HEIGHT))
 
 
+# XuGuangyuan DSC2509049
 def with_backpack(sprite: pg.Surface, progress: float) -> pg.Surface:
     """Project a striped mocha backpack around the same turn as the character."""
+    # XuGuangyuan DSC2509049
     scale = 3
     width, height = (size * scale for size in sprite.get_size())
     overlay = pg.Surface((width, height), pg.SRCALPHA)
@@ -58,16 +65,20 @@ def with_backpack(sprite: pg.Surface, progress: float) -> pg.Surface:
     angle = tau * (progress % 1)
     side, rear = sin(angle), cos(angle)
 
+    # XuGuangyuan DSC2509049
     def point(x: float, y: float) -> tuple[int, int]:
         return round(x * width), round(y * height)
 
+    # XuGuangyuan DSC2509049
     def line(points, color, thickness: int):
         pg.draw.lines(overlay, color, False, [point(x, y) for x, y in points], thickness * scale)
 
+    # XuGuangyuan DSC2509049
     def panel(x: float, y: float, w: float, h: float, color, radius: int):
         rect = pg.Rect(*point(x, y), *point(w, h))
         pg.draw.rect(overlay, color, rect, border_radius=radius * scale)
 
+    # AI help
     for shoulder in (-1, 1):
         spread = 0.64 + 0.36 * abs(rear)
         center = 0.5 - 0.06 * side
@@ -80,6 +91,7 @@ def with_backpack(sprite: pg.Surface, progress: float) -> pg.Surface:
         line(strap, (*bag, opacity), 1)
 
     # The pack moves behind the silhouette as the chest comes into view.
+    # AI help
     visible = max(0.0, min(1.0, 1 + rear / 0.53))
     bag_width = (0.31 + 0.23 * max(0.0, rear)) * visible
     if bag_width >= 0.038:
@@ -97,18 +109,22 @@ def with_backpack(sprite: pg.Surface, progress: float) -> pg.Surface:
             line(((left + bag_width * 0.24, 0.468), (zip_x, 0.468)), edge, 1)
             line(((zip_x, 0.468), (zip_x, 0.485)), stripe, 1)
 
+    # XuGuangyuan DSC2509049
     result = sprite.copy()
     result.blit(pg.transform.smoothscale(overlay, sprite.get_size()), (0, 0))
     return result
 
 
+# XuGuangyuan DSC2509049
 @dataclass(frozen=True)
 class View:
+    # XuGuangyuan DSC2509049
     sprite: pg.Surface
     pixels: np.ndarray
     left: np.ndarray
     right: np.ndarray
 
+    # AI help
     @classmethod
     def from_sprite(cls, sprite: pg.Surface) -> "View":
         rgb = pg.surfarray.array3d(sprite).transpose(1, 0, 2).astype(np.float32)
@@ -127,11 +143,13 @@ class View:
         return cls(sprite, pixels, left, np.maximum(left + 1, right))
 
 
+# XuGuangyuan DSC2509049
 def warp_to_outline(view: View, position: np.ndarray, rows: np.ndarray) -> np.ndarray:
     source_x = view.left[:, None] + position * (view.right - view.left)[:, None]
     return cv2.remap(view.pixels, source_x, rows, cv2.INTER_LINEAR)
 
 
+# AI help
 def blend_views(first: View, second: View, fraction: float) -> pg.Surface:
     if fraction == 0:
         return first.sprite
@@ -141,6 +159,7 @@ def blend_views(first: View, second: View, fraction: float) -> pg.Surface:
     width = round(hypot(first_width * cos(quarter_turn), second_width * sin(quarter_turn)))
     weight = fraction * fraction * (3 - 2 * fraction)
 
+    # AI help
     left = (first.left / (first_width - 1) * (1 - weight)
             + second.left / (second_width - 1) * weight) * (width - 1)
     right = (first.right / (first_width - 1) * (1 - weight)
@@ -151,6 +170,7 @@ def blend_views(first: View, second: View, fraction: float) -> pg.Surface:
     pixels = (warp_to_outline(first, position, rows) * (1 - weight)
               + warp_to_outline(second, position, rows) * weight)
 
+    # XuGuangyuan DSC2509049
     alpha = pixels[..., 3]
     rgb = pixels[..., :3] * (255 / np.maximum(alpha[..., None], 1))
     return rgba_surface(
@@ -159,8 +179,10 @@ def blend_views(first: View, second: View, fraction: float) -> pg.Surface:
     )
 
 
+# XuGuangyuan DSC2509049
 def build_splat_sprite() -> pg.Surface:
     """Draw a 3x-supersampled cartoon sprite of Nai Wa faceplanted spread-eagle."""
+    # XuGuangyuan DSC2509049
     scale = 3
     w, h = 112 * scale, 78 * scale
     canvas = pg.Surface((w, h), pg.SRCALPHA)
@@ -171,9 +193,11 @@ def build_splat_sprite() -> pg.Surface:
     outline = (96, 68, 36)
     eye_ring = (104, 174, 86)
 
+    # XuGuangyuan DSC2509049
     def px(x: float, y: float) -> tuple[int, int]:
         return round(x * scale), round(y * scale)
 
+    # AI help
     def limb(start, end, thickness: int):
         p1, p2 = px(*start), px(*end)
         r = thickness * scale
@@ -185,12 +209,14 @@ def build_splat_sprite() -> pg.Surface:
         pg.draw.circle(canvas, paw, p2, round(r * 0.95))
 
     # Spread-eagle arms (upper left/right) and legs (lower left/right) splayed flat!
+    # XuGuangyuan DSC2509049
     limb((39, 34), (11, 24), 7)
     limb((73, 34), (101, 24), 7)
     limb((42, 52), (18, 66), 8)
     limb((70, 52), (94, 66), 8)
 
     # Squished flat chubby torso & head face-down on the ground.
+    # AI help
     body = pg.Rect(*px(29, 21), *px(54, 41))
     pg.draw.ellipse(canvas, outline, body.inflate(4 * scale, 4 * scale))
     pg.draw.ellipse(canvas, shade, body)
@@ -198,6 +224,7 @@ def build_splat_sprite() -> pg.Surface:
     pg.draw.ellipse(canvas, highlight, pg.Rect(*px(39, 25), *px(32, 16)))
 
     # Squished head pressed flat at the top with green-ringed eyes peeking sideways.
+    # AI help
     head = pg.Rect(*px(39, 10), *px(34, 24))
     pg.draw.ellipse(canvas, outline, head.inflate(4 * scale, 4 * scale))
     pg.draw.ellipse(canvas, yellow, head)
@@ -206,6 +233,7 @@ def build_splat_sprite() -> pg.Surface:
         pg.draw.circle(canvas, (26, 30, 32), px(ex, 15), 2 * scale)
 
     # Striped mocha backpack sitting slightly crooked on Nai Wa's flat back.
+    # AI help
     bag = pg.Rect(*px(41, 31), *px(30, 22))
     pg.draw.rect(canvas, (112, 77, 54), bag.inflate(3 * scale, 3 * scale), border_radius=6 * scale)
     pg.draw.rect(canvas, (186, 146, 112), bag, border_radius=5 * scale)
@@ -214,9 +242,11 @@ def build_splat_sprite() -> pg.Surface:
     for sy in (43.5, 46, 48.5):
         pg.draw.line(canvas, (251, 226, 190), px(47, sy), px(65, sy), scale)
 
+    # XuGuangyuan DSC2509049
     return pg.transform.smoothscale(canvas, (112, 78)).convert_alpha()
 
 
+# AI help
 def _extract_rgba_full(sheet: pg.Surface, crop: tuple[int, int, int, int]) -> pg.Surface:
     rgb = pg.surfarray.array3d(sheet.subsurface(crop))
     values = rgb.astype(np.float32)
@@ -227,8 +257,10 @@ def _extract_rgba_full(sheet: pg.Surface, crop: tuple[int, int, int, int]) -> pg
     return rgba_surface(rgb, alpha)
 
 
+# XuGuangyuan DSC2509049
 def _feather_mask(surface: pg.Surface, keep_mask: np.ndarray) -> pg.Surface:
     """Multiply a surface's alpha by a smooth [0, 1] mask without modifying the source."""
+    # XuGuangyuan DSC2509049
     out = surface.copy()
     alpha = pg.surfarray.pixels_alpha(out)
     # surfarray is (width, height), keep_mask is (height, width)
@@ -237,9 +269,11 @@ def _feather_mask(surface: pg.Surface, keep_mask: np.ndarray) -> pg.Surface:
     return out
 
 
+# XuGuangyuan DSC2509049
 class BackRig:
     """Articulated rig built directly from the high-res nawa-views.jpg back artwork."""
 
+    # XuGuangyuan DSC2509049
     def __init__(self, sheet: pg.Surface):
         full = _extract_rgba_full(sheet, VIEW_CROPS[0])  # 302 x 533
         w, h = full.get_size()
@@ -247,6 +281,7 @@ class BackRig:
 
         # Clean soft masks splitting torso, left/right arms, and left/right legs.
         # Torso oval cuts cleanly inside shoulders (x ~ 60..242) and above crotch (y ~ 368).
+        # AI help
         left_arm_m = np.clip((68.0 - xx) / 14.0, 0.0, 1.0) * np.clip((yy - 148.0) / 14.0, 0.0, 1.0) * np.clip((365.0 - yy) / 14.0, 0.0, 1.0)
         right_arm_m = np.clip((xx - 232.0) / 14.0, 0.0, 1.0) * np.clip((yy - 148.0) / 14.0, 0.0, 1.0) * np.clip((365.0 - yy) / 14.0, 0.0, 1.0)
         legs_y = np.clip((yy - 348.0) / 16.0, 0.0, 1.0)
@@ -254,6 +289,7 @@ class BackRig:
         right_leg_m = legs_y * np.clip((xx - 152.0) / 12.0, 0.0, 1.0)
         torso_m = np.clip(1.0 - np.maximum.reduce((left_arm_m, right_arm_m, left_leg_m, right_leg_m)), 0.0, 1.0)
 
+        # XuGuangyuan DSC2509049
         self.torso = _feather_mask(full, torso_m)
         self.left_arm = _feather_mask(full, left_arm_m)
         self.right_arm = _feather_mask(full, right_arm_m)
@@ -266,6 +302,7 @@ class BackRig:
         self.l_hip = (92, 362)
         self.r_hip = (210, 362)
 
+    # AI help
     @staticmethod
     def _blit_pivoted(
         canvas: pg.Surface,
@@ -289,6 +326,7 @@ class BackRig:
         rect = rotated.get_rect(center=(round(dest[0] - pv.x), round(dest[1] - pv.y)))
         canvas.blit(rotated, rect)
 
+    # AI help
     @staticmethod
     def _draw_backpack_hi(canvas: pg.Surface, cx: float, cy: float, scale_x: float = 1.0, scale_y: float = 1.0):
         bag = (186, 146, 112)
@@ -329,6 +367,7 @@ class BackRig:
         pg.draw.line(canvas, edge, (pack.left + 18, zy), (pack.right - 18, zy), 6)
         pg.draw.line(canvas, stripe, (pack.right - 22, zy), (pack.right - 22, zy + 12), 6)
 
+    # XuGuangyuan DSC2509049
     def compose(
         self,
         *,
@@ -357,6 +396,7 @@ class BackRig:
         tcx = ox + 151.0
         tcy = oy + 240.0
 
+        # XuGuangyuan DSC2509049
         def draw_legs():
             self._blit_pivoted(
                 canvas, self.left_leg, self.l_hip,
@@ -369,10 +409,12 @@ class BackRig:
                 angle_deg=r_leg_ang, scale_x=1.0, scale_y=r_leg_sy,
             )
 
+        # XuGuangyuan DSC2509049
         if not legs_on_top:
             draw_legs()
 
         # Arms pivoted at shoulders so backward-swinging hands extend outside the torso!
+        # AI help
         self._blit_pivoted(
             canvas, self.left_arm, self.l_shoulder,
             (ox + self.l_shoulder[0] - 4, oy + self.l_shoulder[1] + (1.0 - torso_sy) * 40),
@@ -385,27 +427,34 @@ class BackRig:
         )
 
         # Torso + head from real nawa-views.jpg
+        # XuGuangyuan DSC2509049
         self._blit_pivoted(
             canvas, self.torso, (151, 240), (tcx, tcy),
             angle_deg=torso_tilt, scale_x=torso_sx, scale_y=torso_sy,
         )
 
         # Backpack with half-beat delayed bounce
+        # XuGuangyuan DSC2509049
         self._draw_backpack_hi(
             canvas, tcx + torso_tilt * 0.8, oy + 278.0 * torso_sy + (1.0 - torso_sy) * 90.0 + bag_dy,
             scale_x=torso_sx * 0.94, scale_y=torso_sy * 0.94,
         )
 
+        # XuGuangyuan DSC2509049
         if legs_on_top:
             draw_legs()
 
+        # XuGuangyuan DSC2509049
         tw = round(cw * target_height / ch)
         return pg.transform.smoothscale(canvas, (tw, target_height)).convert_alpha()
 
 
+# XuGuangyuan DSC2509049
 class RunnerArt:
+    # XuGuangyuan DSC2509049
     TURN_STEPS = 36
 
+    # AI help
     def __init__(self):
         sheet = pg.image.load(SOURCE)
         self.views = tuple(View.from_sprite(extract_view(sheet, crop)) for crop in VIEW_CROPS)
@@ -420,10 +469,12 @@ class RunnerArt:
             self._render_turn_frame(index / self.TURN_STEPS) for index in range(self.TURN_STEPS)
         )
 
+    # XuGuangyuan DSC2509049
     @staticmethod
     def _build_run_frames(rig: BackRig) -> tuple[pg.Surface, ...]:
         """8-frame back-view run cycle: visible alternating arm swing, leg push-off,
         gentle body sway, and half-beat delayed backpack bounce."""
+        # XuGuangyuan DSC2509049
         frames = []
         frame_count = 8
         for frame_index in range(frame_count):
@@ -434,6 +485,7 @@ class RunnerArt:
             backpack_bounce = abs(cos((progress - 0.16) * tau))
 
             # Each arm swings out as the opposite leg lifts.
+            # AI help
             left_arm_swing = max(0.0, swing)
             right_arm_swing = max(0.0, -swing)
             left_leg_lift = right_arm_swing
@@ -458,9 +510,11 @@ class RunnerArt:
             )
         return tuple(frames)
 
+    # XuGuangyuan DSC2509049
     @staticmethod
     def _build_jump_frames(rig: BackRig) -> tuple[pg.Surface, ...]:
         """Build the takeoff, airborne, and landing poses for a 12-frame jump."""
+        # AI help
         frames = []
         frame_count = 12
         for frame_index in range(frame_count):
@@ -506,6 +560,7 @@ class RunnerArt:
             frames.append(frame)
         return tuple(frames)
 
+    # AI help
     def _render_turn_frame(self, progress: float) -> pg.Surface:
         if progress <= 0 or progress >= 1:
             return self.back
@@ -514,10 +569,12 @@ class RunnerArt:
         pose = blend_views(self.views[view], self.views[(view + 1) % 4], turn % 1)
         return with_backpack(pose, progress).convert_alpha()
 
+    # XuGuangyuan DSC2509049
     def turn_frame(self, progress: float) -> pg.Surface:
         index = round((progress % 1.0) * self.TURN_STEPS) % self.TURN_STEPS
         return self._turn_frames[index]
 
+    # AI help
     def jump_frame(self, progress: float) -> pg.Surface:
         if progress <= 0 or progress >= 1:
             return self.run_frames[0]
@@ -525,20 +582,24 @@ class RunnerArt:
         frame_index = min(frame_count - 1, int(progress * frame_count))
         return self.jump_frames[frame_index]
 
+    # XuGuangyuan DSC2509049
     def run_frame(self, distance: float) -> pg.Surface:
         frame_index = int(distance / 36.0) % len(self.run_frames)
         return self.run_frames[frame_index]
 
+    # XuGuangyuan DSC2509049
     @staticmethod
     def _draw_shadow(surface: pg.Surface, x: int, y: int, width: int, height: int) -> None:
         pg.draw.ellipse(surface, (24, 38, 54), (x - width // 2, y - 3, width, height))
 
+    # XuGuangyuan DSC2509049
     def draw_pose(self, surface: pg.Surface, x: int, y: int, progress: float = 0.0, height: float = 0.0):
         shadow_width = round(49 - height * 0.24)
         self._draw_shadow(surface, x, y, width=shadow_width, height=13)
         sprite = self.turn_frame(progress)
         surface.blit(sprite, sprite.get_rect(midbottom=(x, y - round(height))))
 
+    # AI help
     def draw(self, surface: pg.Surface, x: int, y: int, game: Game):
         progress = game.jump_progress
         height = game.height
@@ -557,4 +618,5 @@ class RunnerArt:
             self._draw_shadow(surface, x, y, width=shadow_width, height=12)
             sprite_bottom = y + 6
 
+        # XuGuangyuan DSC2509049
         surface.blit(sprite, sprite.get_rect(midbottom=(x, sprite_bottom)))

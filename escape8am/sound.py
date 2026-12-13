@@ -1,4 +1,4 @@
-"""Audio assets, music, and scene-synchronized effects."""
+# YinBoquan DSC2509054
 from array import array
 from math import pi, sin
 import pygame as pg
@@ -10,8 +10,10 @@ CAT_MEOWS = ('cat_0', 'cat_1')
 CUTSCENE_CHANNELS = {'crash_bgm': Scene.CRASH, 'warning': Scene.ABSENT, 'call': Scene.ROLL_CALL}
 EFFECT_VOLUMES = {'jump': 0.2, 'slide': 0.25, 'hit': 0.15, 'crash_bgm': 0.15, 'warning': 0.4}
 
+# YinBoquan DSC2509054
 class Sounds:
 
+    # AI help
     def __init__(self):
         self.effects = {}
         self.special_channels = {}
@@ -48,6 +50,7 @@ class Sounds:
             self.effects.clear()
 
     # This helper does not use object data.
+    # AI help
     @staticmethod
     def _make(notes):
         rate, _, channels = pg.mixer.get_init()
@@ -62,12 +65,14 @@ class Sounds:
                 samples.extend([value] * channels)
         return pg.mixer.Sound(buffer=samples.tobytes())
 
+    # YinBoquan DSC2509054
     def _has_cat_sounds(self):
         for name in CAT_MEOWS:
             if name not in self.effects:
                 return False
         return True
 
+    # AI help
     def play(self, name):
         if name == 'pet' and self._has_cat_sounds():
             return
@@ -81,8 +86,10 @@ class Sounds:
             else:
                 effect.play()
 
+    # YinBoquan DSC2509054
     def update(self, game, dt):
         """Update audio using the game state after each frame."""
+        # AI help
         scene = game.scene
         self._stop_inactive_cutscene_audio(scene)
         self._update_music(scene, game.tracking_hold)
@@ -92,12 +99,14 @@ class Sounds:
         on_bridge = scene in RUN_SCENES and (not game.tracking_hold) and (bridge_start is not None) and (PLAYER_Y <= game.distance - bridge_start <= PLAYER_Y + BRIDGE_LENGTH)
         self._update_bridge(dt, on_bridge)
 
+    # YinBoquan DSC2509054
     def _stop_inactive_cutscene_audio(self, scene):
         for name, allowed_scene in CUTSCENE_CHANNELS.items():
             channel = self.special_channels.get(name)
             if channel is not None and scene is not allowed_scene:
                 channel.stop()
 
+    # AI help
     def _update_music(self, scene, tracking_hold):
         if not pg.mixer.get_init():
             return
@@ -133,6 +142,7 @@ class Sounds:
         else:
             pg.mixer.music.set_volume(0.3)
 
+    # AI help
     def _update_dorm_steps(self, scene, scene_time):
         channel = self.special_channels.get('dorm_step')
         if scene is not Scene.DORM_ARRIVAL:
@@ -150,6 +160,7 @@ class Sounds:
                 channel.set_volume(0.6 - 0.25 * run_t)
                 channel.play(effect)
 
+    # AI help
     def _update_petting(self, dt, game):
         if game.scene is Scene.PAUSED and game.resume_scene is Scene.PETTING:
             if self.cat_channel is not None and (not self.cat_paused):
@@ -178,6 +189,7 @@ class Sounds:
         self.cat_index += 1
         self.cat_wait = effect.get_length() + 0.6
 
+    # AI help
     def _update_bridge(self, dt, active):
         if not active:
             for channel in (self.brook_channel, self.duck_channel):

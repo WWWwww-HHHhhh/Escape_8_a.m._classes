@@ -1,4 +1,4 @@
-"""Draw the campus title screen, gameplay, and attendance endings."""
+# AI help
 from functools import lru_cache
 from math import cos, pi, sin
 from os import name as os_name
@@ -55,6 +55,7 @@ CURVED_ROOF_CROP = (75, 101, 742, 752)
 LIBRARY_CROP = (897, 73, 842, 779)
 GESTURE_NAMES = {Action.JUMP: 'V sign: jump', Action.SLIDE: 'Fist: slide', Action.PAUSE: 'Open palm: pause / resume'}
 
+# AI help
 def use_font(*, heading=False):
     if os_name == 'nt':
         font_dir = Path('C:/Windows/Fonts')
@@ -73,6 +74,7 @@ def use_font(*, heading=False):
         family = 'Segoe UI,Arial,DejaVu Sans'
     return pg.font.match_font(family, bold=heading)
 
+# AI help
 def use_cjk_font():
     if os_name == 'nt':
         font_dir = Path('C:/Windows/Fonts')
@@ -85,8 +87,10 @@ def use_cjk_font():
             return path
     return pg.font.match_font('Hiragino Sans GB,PingFang SC,Noto Sans CJK SC,WenQuanYi Micro Hei')
 
+# YinBoquan DSC2509054
 class Screen:
 
+    # AI help
     def __init__(self):
         self.surface = pg.Surface((WIDTH, HEIGHT)).convert()
         self.runner_art = RunnerArt()
@@ -120,6 +124,7 @@ class Screen:
         self.courtyard = self._build_courtyard()
 
     # Reuse recent images instead of drawing them every frame.
+    # AI help
     @lru_cache(maxsize=384)
     def _text_image(self, value, size, color, bold, heading=False, cjk=False):
         key = (size, bold, heading, cjk)
@@ -134,6 +139,7 @@ class Screen:
             self.fonts[key].set_bold(bold if not heading else font_path is None)
         return self.fonts[key].render(value, True, color)
 
+    # YinBoquan DSC2509054
     def text(self, value, x, y, size=22, color=PAPER, bold=False, center=False, *, heading=False, cjk=False):
         image = self._text_image(value, size, color, bold, heading, cjk)
         if center:
@@ -142,11 +148,13 @@ class Screen:
             area = image.get_rect(topleft=(x, y))
         self.surface.blit(image, area)
 
+    # YinBoquan DSC2509054
     def box(self, color, rect, radius=12, border=None):
         pg.draw.rect(self.surface, color, rect, border_radius=radius)
         if border:
             pg.draw.rect(self.surface, border, rect, width=1, border_radius=radius)
 
+    # YinBoquan DSC2509054
     def progress_bar(self, rect, fraction, track, fill, *, minimum_width=0):
         radius = rect.height // 2
         self.box(track, rect, radius)
@@ -154,12 +162,14 @@ class Screen:
         if width:
             self.box(fill, (rect.x, rect.y, width, rect.height), radius)
 
+    # YinBoquan DSC2509054
     def campus_card(self, rect, radius=15):
         pg.draw.rect(self.surface, WARM_SHADOW, pg.Rect(rect).move(2, 3), border_radius=radius)
         pg.draw.rect(self.surface, CREAM, rect, border_radius=radius)
         pg.draw.rect(self.surface, NAVY, rect, width=2, border_radius=radius)
 
     # This helper does not use object data.
+    # YinBoquan DSC2509054
     @staticmethod
     def _load_title_background():
         photo = pg.image.load(TITLE_BACKGROUND).convert()
@@ -169,6 +179,7 @@ class Screen:
         return pg.transform.smoothscale(crop, (WIDTH, HEIGHT))
 
     # This helper does not use object data.
+    # YinBoquan DSC2509054
     @staticmethod
     def _tile_surface(tile, total_width, total_height):
         strip = pg.Surface((total_width, total_height)).convert()
@@ -179,6 +190,7 @@ class Screen:
         return strip
 
     # This helper does not use object data.
+    # AI help
     @staticmethod
     def _load_track_tile(path):
         tile = pg.image.load(path).convert()
@@ -189,6 +201,7 @@ class Screen:
         return pg.transform.smoothscale(tile, (road_width, height))
 
     # This helper does not use object data.
+    # AI help
     @staticmethod
     def _load_dorm_scene():
         photo = pg.image.load(DORM_CARTOON).convert()
@@ -199,6 +212,7 @@ class Screen:
         return pg.transform.smoothscale(photo, (WIDTH, HEIGHT)).convert()
 
     # This helper does not use object data.
+    # AI help
     @staticmethod
     def _build_courtyard():
         photo = pg.image.load(COURTYARD_BACKGROUND).convert()
@@ -209,6 +223,7 @@ class Screen:
             pg.draw.line(base, CURB_EDGE, (x, 0), (x, HEIGHT))
         return base
 
+    # AI help
     def corridor(self, game):
         self._draw_scrolling_road(game.distance, game.progress, game.bridge_start_distance, game.elapsed)
         for obstacle in game.obstacles:
@@ -220,6 +235,7 @@ class Screen:
                 self.cat_label(obstacle.cat.name, x, y + 18)
         self.runner_art.draw(self.surface, int(game.player_x), PLAYER_Y, game)
 
+    # AI help
     def _draw_scrolling_road(self, distance, progress, bridge_start_distance=None, elapsed=0.0):
         self.surface.blit(self.courtyard, (0, 0))
         tile_h = self.road_tile.get_height()
@@ -239,6 +255,7 @@ class Screen:
             for index in range(20):
                 self.box(CREAM if index % 2 else GREEN, (ROAD_LEFT + index * 30, finish_y, 28, 12), 2)
 
+    # AI help
     def _draw_bridge_segment(self, distance, bridge_start, elapsed):
         enter_y = round(distance - bridge_start)
         exit_y = round(enter_y - BRIDGE_LENGTH)
@@ -264,6 +281,7 @@ class Screen:
             self._draw_bridge_rails(distance, top_y, bot_y)
         self._draw_bridge_landings(enter_y, exit_y)
 
+    # AI help
     def _draw_bridge_rails(self, distance, top_y, bot_y):
         span_h = bot_y - top_y
         prev_clip = self.surface.get_clip()
@@ -283,6 +301,7 @@ class Screen:
                     pg.draw.line(self.surface, (232, 132, 114), (rx, ry - 4), (rx + 14, ry - 4), 1)
         self.surface.set_clip(prev_clip)
 
+    # AI help
     def _draw_bridge_landings(self, enter_y, exit_y):
         for edge_y, is_entry in ((enter_y, True), (exit_y, False)):
             if -42 <= edge_y <= HEIGHT + 42:
@@ -306,6 +325,7 @@ class Screen:
                     pg.draw.rect(self.surface, (198, 192, 178), (bx, coping_y, bw, 7))
 
     # This helper does not use object data.
+    # AI help
     @staticmethod
     def _load_buildings():
         sheet = pg.image.load(CAMPUS_SHEET).convert_alpha()
@@ -320,6 +340,7 @@ class Screen:
             sprites[name] = curved_roof
         return sprites
 
+    # AI help
     def obstacle(self, kind, x, y):
         if kind in self.buildings:
             building = self.buildings[kind]
@@ -340,6 +361,7 @@ class Screen:
             raise ValueError(f'No drawing defined for obstacle {kind!r}')
         self.obstacle_hint(instruction, x, hint_y)
 
+    # YinBoquan DSC2509054
     def obstacle_hint(self, label, x, y, *, building=False):
         if building:
             fill, ink = (NAVY, CREAM)
@@ -350,14 +372,17 @@ class Screen:
         self.box(fill, rect.inflate(12, 5), 6, NAVY)
         self.surface.blit(text, rect)
 
+    # YinBoquan DSC2509054
     def _draw_pop_quiz(self, x, y):
 
+        # YinBoquan DSC2509054
         def sheet_shape(points, fill):
             outline = []
             for dx, dy in points:
                 outline.append((x + dx, y + dy))
             pg.draw.polygon(self.surface, fill, outline)
             pg.draw.polygon(self.surface, INK, outline, 1)
+        # AI help
         pg.draw.ellipse(self.surface, WARM_SHADOW, (x - 64, y - 4, 128, 15))
         sheet_shape(((-57, 2), (-44, -27), (-28, -29), (-24, -34), (-10, -35), (-7, -30), (17, -33), (24, -9), (-47, 6)), (245, 181, 63))
         sheet_shape(((-43, 3), (-30, -5), (17, -33), (24, -9)), (169, 107, 33))
@@ -371,6 +396,7 @@ class Screen:
             pg.draw.rect(self.surface, (120, 116, 103), (x - 7, y + row, 4, 4), 1)
             pg.draw.line(self.surface, (120, 116, 103), (x, y + row + 2), (x + 22, y + row + 2))
 
+    # AI help
     def _draw_attendance_banner(self, x, y):
         pg.draw.ellipse(self.surface, WARM_SHADOW, (x - 72, y + 2, 144, 14))
         for post in (x - 61, x + 61):
@@ -385,12 +411,14 @@ class Screen:
         pg.draw.line(self.surface, (125, 150, 195), (x - 48, y - 45), (x + 48, y - 45))
         self.text('8 AM ATTENDANCE', x, y - 53, 12, (255, 238, 198), True, True)
 
+    # YinBoquan DSC2509054
     def cat_label(self, name, x, y):
         label = self._text_image(name, 13, PAPER, True)
         rect = label.get_rect(center=(x, y))
         self.box(INK, rect.inflate(16, 6), 7, BORDER)
         self.surface.blit(label, rect)
 
+    # AI help
     def petting(self, game):
         if game.active_cat is None or game.active_cat.cat is None:
             return
@@ -409,6 +437,7 @@ class Screen:
         bar = pg.Rect(frame.left + 37, frame.bottom - 12, frame.width - 74, 4)
         self.progress_bar(bar, game.pet_time / PET_DURATION, PANEL_LIGHT, CYAN)
 
+    # AI help
     def _draw_camera_feed(self, frame, rect):
         self.box(STONE, rect, 6, MORTAR)
         if frame is None or frame.preview_rgb is None:
@@ -438,6 +467,7 @@ class Screen:
             pg.draw.circle(self.surface, AMBER, dots[8], 6)
             self.surface.set_clip(previous_clip)
 
+    # AI help
     def camera_card(self, frame, gesture, progress=0.0):
         self.campus_card(CAMERA_PANEL)
         self.text('Camera preview', 859, 99, 22, NAVY, heading=True)
@@ -451,6 +481,7 @@ class Screen:
         if progress:
             self.progress_bar(pg.Rect(860, 340, 221, 6), progress, BAR_TRACK, GREEN, minimum_width=1)
 
+    # AI help
     def title(self, frame, gesture, start_progress, duration):
         self.surface.blit(self.title_background, (0, 0))
         panel = pg.Rect(46, 76, 676, 554)
@@ -482,6 +513,7 @@ class Screen:
         self.text(f'Run time limit: {duration:g} sec', 970, 506, 19, NAVY, True, True)
         self.text('Cats cost three seconds.', 970, 532, 15, QUIET_INK, center=True)
 
+    # AI help
     def hud(self, game, frame, gesture, *, show_left=True):
         if show_left:
             self.campus_card((25, 85, 179, 278))
@@ -498,6 +530,7 @@ class Screen:
         for index, (_, _, label) in enumerate(GESTURE_GUIDE):
             self.text(label, 860, 442 + 24 * index, 18, NAVY)
 
+    # YinBoquan DSC2509054
     def prompt(self, headline, caption, footer=''):
         self.surface.blit(self.dim, (0, 0))
         self.box(PANEL, (300, 237, 520, 245), 18, BORDER)
@@ -506,6 +539,7 @@ class Screen:
         if footer:
             self.text(footer, 560, 435, 16, MUTED, center=True)
 
+    # AI help
     def ending(self, game, output_size):
         if game.escaped:
             self.surface.blit(self.dorm_scene, (0, 0))
@@ -534,6 +568,7 @@ class Screen:
         self.attendance_art.draw(output, game, center_x=scaled_cx)
         return output
 
+    # AI help
     def _draw_ending_story_card(self, game, ease, anim_t):
         slide_x = round(140 * (1.0 - ease))
         card = pg.Rect(542 + slide_x, 96, 524, 526)
@@ -566,6 +601,7 @@ class Screen:
         self.box(GREEN, restart, 12, NAVY)
         self.text('Show an open palm to try again', restart.centerx, restart.centery, 18, CREAM, True, True)
 
+    # AI help
     def _draw_classroom_gate(self, scroll_y, signed_in, t):
         base_y = round(318 + scroll_y)
         if base_y - 180 > HEIGHT:
@@ -594,6 +630,7 @@ class Screen:
                 handle_x = leaf.left + 9
             pg.draw.circle(self.surface, AMBER, (handle_x, leaf.top + 52), 4)
 
+    # AI help
     def _draw_speech_bubble(self, text, x, y):
         label = self._text_image(text, 16, NAVY, True)
         bubble = label.get_rect(center=(x, y)).inflate(26, 16)
@@ -604,6 +641,7 @@ class Screen:
         pg.draw.lines(self.surface, NAVY, False, (tail[0], tail[2], tail[1]), 2)
         self.surface.blit(label, label.get_rect(center=bubble.center))
 
+    # AI help
     def intro(self, game):
         t = game.scene_time
         center_x = (ROAD_LEFT + ROAD_RIGHT) // 2
@@ -637,6 +675,7 @@ class Screen:
                 lx = ROAD_LEFT + 18 + index % 2 * (ROAD_RIGHT - ROAD_LEFT - 36)
                 pg.draw.line(self.surface, LANE_MARK, (lx, ly), (lx, ly + 42), 2)
 
+    # AI help
     def _draw_intro_signin_card(self, game):
         t = game.scene_time
         if t < INTRO_CHECKIN_END:
@@ -668,6 +707,7 @@ class Screen:
             pg.draw.lines(self.surface, CREAM, False, [(cx - 6, cy), (cx - 1, cy + 6), (cx + 8, cy - 6)], 3)
             self.text('SIGNED IN!', badge.centerx + 12, badge.centery, 20, CREAM, True, True)
 
+    # AI help
     def dorm_arrival(self, game):
         t = game.scene_time
         phase = min(1.0, t / DORM_ARRIVAL_DURATION)
@@ -693,6 +733,7 @@ class Screen:
                 self._draw_speech_bubble('Back at Ling Yun 8!', x, y - round(base.get_height() * scale) - 24)
 
     # Reuse recent images instead of drawing them every frame.
+    # YinBoquan DSC2509054
     @lru_cache(maxsize=6)
     def _load_crash_frame(self, index, size):
         image = pg.image.load(self.crash_frame_paths[index]).convert()
@@ -701,8 +742,10 @@ class Screen:
         else:
             return pg.transform.smoothscale(image, size).convert()
 
+    # YinBoquan DSC2509054
     def crash(self, game):
         """Play the pre-baked cartoonized crash video once for its full duration."""
+        # AI help
         self.corridor(game)
         self.surface.blit(self.dim, (0, 0))
         center_x = WIDTH // 2
@@ -721,6 +764,7 @@ class Screen:
             bar = pg.Rect(video_rect.left, video_rect.bottom + 8, video_rect.width, 6)
             self.progress_bar(bar, min(1.0, game.scene_time / CRASH_DURATION), BAR_TRACK, TERRACOTTA)
 
+    # AI help
     def render(self, game, frame, gesture, start_progress, output_size=(WIDTH, HEIGHT)):
         if game.scene is Scene.TITLE:
             self.title(frame, gesture, start_progress, game.duration)

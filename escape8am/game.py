@@ -1,12 +1,14 @@
+# WuJietao DSC2509043
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from math import exp
 from random import Random
 from typing import Callable
 
+# WuJietao DSC2509043
 from .campus_cats import CAMPUS_CATS, CAT_VIEWS, CampusCat
 
-
+# WuJietao DSC2509043
 WIDTH, HEIGHT = 1120, 720
 ROAD_LEFT, ROAD_RIGHT = 226, 822
 PLAYER_Y = 574
@@ -35,7 +37,9 @@ ATTENDANCE_FADE_DURATION = 0.72
 CLOCK_EPSILON = 1e-9
 
 
+# WuJietao DSC2509043
 class Scene(Enum):
+    # AI help
     TITLE = auto()
     INTRO = auto()
     COUNTDOWN = auto()
@@ -49,20 +53,25 @@ class Scene(Enum):
     ABSENT = auto()
 
 
+# WuJietao DSC2509043
 class Action(Enum):
+    # WuJietao DSC2509043
     JUMP = "Jump"
     SLIDE = "Slide"
     PAUSE = "Pause / resume"
 
 
+# WuJietao DSC2509043
 @dataclass(frozen=True)
 class ObstacleStyle:
+    # WuJietao DSC2509043
     name: str
     instruction: str
     half_width: int
     action: Action | None = None
 
 
+# WuJietao DSC2509043
 OBSTACLE_STYLES = {
     "cat": ObstacleStyle("campus cat", "Pet", 38),
     "pop_quiz": ObstacleStyle("pop quiz papers", "V sign to jump", 53, Action.JUMP),
@@ -72,8 +81,10 @@ OBSTACLE_STYLES = {
 }
 
 
+# WuJietao DSC2509043
 @dataclass
 class Obstacle:
+    # WuJietao DSC2509043
     kind: str
     x: int
     y: float = -55.0
@@ -82,8 +93,10 @@ class Obstacle:
     facing: str = "front"
 
 
+# WuJietao DSC2509043
 @dataclass
 class Game:
+    # AI help
     duration: float = RUN_DURATION
     rng: Random = field(default_factory=Random, repr=False)
     notify: Callable[[str], None] = field(default=lambda _: None, repr=False)
@@ -111,29 +124,35 @@ class Game:
     warning_played: bool = False
     bridge_start_distance: float | None = None
 
+    # WuJietao DSC2509043
     @property
     def ending_ready(self) -> bool:
         duration = ATTENDANCE_FADE_DURATION if self.escaped else ATTENDANCE_RISE_DURATION
         return self.scene is Scene.ABSENT and self.scene_time >= duration - CLOCK_EPSILON
 
+    # WuJietao DSC2509043
     @property
     def course_duration(self) -> float:
         return self.duration - min(10.0, self.duration * 0.4)
 
+    # WuJietao DSC2509043
     @property
     def progress(self) -> float:
         return min(1.0, self.running_time / self.course_duration)
 
+    # WuJietao DSC2509043
     @property
     def speed(self) -> float:
         return START_SPEED + (FINISH_SPEED - START_SPEED) * self.progress ** 1.45
 
+    # WuJietao DSC2509043
     @property
     def jump_progress(self) -> float | None:
         if self.action is Action.JUMP:
             return min(1.0, self.action_time / JUMP_DURATION)
         return None
 
+    # WuJietao DSC2509043
     @property
     def height(self) -> float:
         progress = self.jump_progress
@@ -141,6 +160,7 @@ class Game:
             return 0.0
         return 68 * 4 * progress * (1 - progress)
 
+    # AI help
     @property
     def effective_action(self) -> Action | None:
         if self.action is Action.JUMP and self.height >= 22:
@@ -149,6 +169,7 @@ class Game:
             return Action.SLIDE
         return None
 
+    # WuJietao DSC2509043
     def change_scene(self, scene: Scene) -> None:
         self.scene = scene
         self.scene_time = 0
@@ -159,6 +180,7 @@ class Game:
             Scene.ROLL_CALL: "call", Scene.ABSENT: "stamp", Scene.PETTING: "pet",
         }.get(scene, ""))
 
+    # WuJietao DSC2509043
     def start(self) -> None:
         self.elapsed = self.running_time = self.distance = 0.0
         self.player_x = (ROAD_LEFT + ROAD_RIGHT) / 2
@@ -179,6 +201,7 @@ class Game:
         self.bridge_start_distance = None
         self.change_scene(Scene.INTRO)
 
+    # AI help
     def control(self, action: Action) -> None:
         if action is Action.PAUSE:
             if self.scene in (Scene.RUN, Scene.PETTING):
@@ -196,18 +219,21 @@ class Game:
         if self.action is not action:
             self._begin_action(action)
 
+    # WuJietao DSC2509043
     def _begin_action(self, action: Action, elapsed: float = 0.0) -> None:
         self.action = action
         self.action_time = elapsed
         self.slide_on_landing = False
         self.notify("jump" if action is Action.JUMP else "slide")
 
+    # WuJietao DSC2509043
     def spawn_row(self) -> None:
         obstacle_count = 1 + int(self.progress > 0.23 and self.rng.random() < 0.54)
         available = ("pop_quiz", "curved_roof", "A3")
         if self.running_time > 4:
             available += ("attendance_banner",)
 
+        # AI help
         cat_number = len(CAMPUS_CATS) - len(self.cat_deck)
         next_cat_progress = 0.035 + 0.775 * cat_number / (len(CAMPUS_CATS) - 1)
         cat = self.cat_deck.pop() if self.cat_deck and self.progress >= next_cat_progress else None
@@ -222,6 +248,7 @@ class Game:
                 self.obstacles.append(Obstacle(kind, position))
         self.until_spawn += (1.84 - 0.57 * self.progress) * self.rng.uniform(0.92, 1.08)
 
+    # WuJietao DSC2509043
     def _start_petting(self, obstacle: Obstacle) -> None:
         self.active_cat = obstacle
         self.pet_time = 0.0
@@ -229,12 +256,14 @@ class Game:
         self.slide_on_landing = False
         self.change_scene(Scene.PETTING)
 
+    # WuJietao DSC2509043
     def _timeout(self) -> None:
         self.elapsed = self.duration
         self.timed_out = True
         self.active_cat = None
         self.change_scene(Scene.ABSENT)
 
+    # AI help
     def _update_petting(self, dt: float, target_x: float | None) -> None:
         step = min(dt, PET_DURATION - self.pet_time)
         self.elapsed = min(self.duration, self.elapsed + step)
@@ -254,6 +283,7 @@ class Game:
         if dt - step > CLOCK_EPSILON:
             self.update(dt - step, target_x)
 
+    # AI help
     def update(self, dt: float, target_x: float | None) -> None:
         self.scene_time += dt
         if self.scene is Scene.INTRO:
@@ -298,6 +328,7 @@ class Game:
         if self.scene is not Scene.RUN or self.tracking_hold:
             return
 
+        # AI help
         dt = min(dt, self.duration - self.elapsed, self.course_duration - self.running_time)
         self.elapsed += dt
         self.running_time += dt
@@ -315,6 +346,7 @@ class Game:
                 else:
                     self.action = None
 
+        # AI help
         travel = self.speed * dt
         self.distance += travel
         if self.bridge_start_distance is None and self.progress >= BRIDGE_START_PROGRESS:
@@ -323,6 +355,7 @@ class Game:
         if self.until_spawn <= 0 and self.running_time < self.course_duration - 1.9:
             self.spawn_row()
 
+        # AI help
         for obstacle in self.obstacles:
             obstacle.y += travel
         touched_cat = None
@@ -343,6 +376,7 @@ class Game:
                     return
         self.obstacles = [obstacle for obstacle in self.obstacles if obstacle.y < HEIGHT + 120]
 
+        # AI help
         if self.running_time >= self.course_duration - CLOCK_EPSILON:
             self.running_time = self.course_duration
             self.best = self.course_duration
